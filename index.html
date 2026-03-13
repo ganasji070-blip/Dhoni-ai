@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Universal AI Chat</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<style>
+body{font-family:system-ui,-apple-system,sans-serif}
+#chatMessages pre{background:#111;color:#fff;padding:12px;border-radius:8px;overflow:auto}
+#chatMessages code{background:#eee;padding:2px 4px;border-radius:4px}
+.dark #chatMessages code{background:#333}
+</style>
+
+</head>
+
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+
+<div id="loading" class="flex items-center justify-center min-h-screen text-xl">
+Loading App...
+</div>
+
+<div id="app" class="hidden min-h-screen flex">
+
+<!-- Sidebar -->
+<div id="sidebar"
+class="fixed md:static z-40 inset-y-0 left-0 w-72 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 transform -translate-x-full md:translate-x-0 transition-transform flex flex-col">
+
+<div class="p-4 border-b flex justify-between items-center">
+<span class="font-semibold">Chats</span>
+<button id="closeSidebar" class="md:hidden">✕</button>
+</div>
+
+<button id="newChat"
+class="m-4 p-2 rounded bg-blue-500 text-white">+ New Chat</button>
+
+<div id="chatList" class="flex-1 overflow-y-auto"></div>
+
+<div class="p-3 border-t space-y-2">
+
+<button id="settingsBtn" class="w-full text-left">⚙ Settings</button>
+<button id="toggleDark" class="w-full text-left">🌙 Dark Mode</button>
+
+</div>
+</div>
+
+
+<!-- Main -->
+<div class="flex-1 flex flex-col min-h-screen">
+
+<!-- Top bar -->
+<div class="flex items-center p-3 border-b bg-white dark:bg-gray-800">
+
+<button id="openSidebar" class="md:hidden mr-3">☰</button>
+
+<h1 id="chatTitle" class="font-semibold flex-1">New Chat</h1>
+
+<button id="renameChat">Rename</button>
+<button id="deleteChat" class="ml-3 text-red-500">Delete</button>
+
+</div>
+
+<!-- Messages -->
+<div id="chatMessages"
+class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+
+<!-- Input -->
+<div class="border-t bg-white dark:bg-gray-800 p-3">
+
+<div class="flex gap-2">
+
+<textarea id="userInput"
+rows="1"
+placeholder="Ask anything..."
+class="flex-1 resize-none border rounded p-2 dark:bg-gray-700"></textarea>
+
+<button id="sendBtn"
+class="bg-blue-500 text-white px-4 rounded">
+Send
+</button>
+
+</div>
+
+</div>
+
+</div>
+</div>
+
+
+<!-- Settings Modal -->
+<div id="settingsModal"
+class="hidden fixed inset-0 bg-black/40 flex items-center justify-center">
+
+<div class="bg-white dark:bg-gray-800 p-6 rounded w-96 space-y-3">
+
+<h2 class="font-semibold">Settings</h2>
+
+<label>OpenRouter API Key</label>
+<input id="apiKey" type="password" class="w-full border p-2 rounded">
+
+<label>Model</label>
+<input id="modelName" class="w-full border p-2 rounded">
+
+<label>System Prompt</label>
+<textarea id="systemPrompt" class="w-full border p-2 rounded"></textarea>
+
+<div class="flex justify-end gap-2">
+<button id="closeSettings">Cancel</button>
+<button id="saveSettings" class="bg-blue-500 text-white px-3 py-1 rounded">Save</button>
+</div>
+
+</div>
+</div>
+
+
+
+<script>
+
+const loader=document.getElementById("loading")
+const app=document.getElementById("app")
+
+loader.style.display="none"
+app.classList.remove("hidden")
+
+let chats=JSON.parse(localStorage.getItem("chats")||"[]")
+let currentChat=null
+
+const messagesEl=document.getElementById("chatMessages")
+const chatListEl=document.getElementById("chatList")
+
+const apiKeyInput=document.getElementById("apiKey")
+const modelInput=document.getElementById("modelName")
+const systemPromptInput=document.getElementById("systemPrompt")
+
+const sidebar=document.getElementById("sidebar")
+
+function saveChats(){
+localStorage.setItem("chats",JSON.stringify(chats))
+}
+
+function newChat(){
+
+const chat={
+id:Date.now(),
+title:"New Chat",
+messages:[],
+system:""
+}
+
+chats.unshift(chat)
+currentChat=chat.id
+
+saveChats()
+renderChats()
+renderMessages()
+
+}
+
+function renderChats(){
+
+chatListEl.innerHTML=""
+
+chats.forEach(chat=>{
+
+const item=document.createElement("div")
+
+item.className="p-3 cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-700"
+
+item.textContent=chat.title
+
+item.onclick=()=>{
+currentChat=chat.id
+renderMessages()
+}
+
+chatListEl.appendChild(item)
+
+})
+
+}
+
+function getChat(){
+return chats.find(c=>c.id===currentChat)
+}
+
+function renderMessages(){
+
+messagesEl.innerHTML=""
+
+const chat=getChat()
+if(!chat)return
+
+document.getElementById("chatTitle").textContent=chat.title
+
+chat.messages.forEach(m=>addMessage(m.role,m.content,false))
+
+messagesEl.scrollTop=messagesEl.scrollHeight
+
+}
+
+function addMessage(role,text,save=true){
+
+const div=document.createElement("div")
+
+div.className=role==="user"?"text-right":"text-left"
+
+const bubble=document.createElement("div")
+
+bubble.className="inline-block p-3 rounded max-w-xl "+(role==="user"?"bg-blue-500 text-white":"bg-gray-200 dark:bg-gray-700")
+
+bubble.innerHTML=marked.parse(text)
+
+div.appendChild(bubble)
+
+messagesEl.appendChild(div)
+
+messagesEl.scrollTop=messagesEl.scrollHeight
+
+if(save){
+const chat=getChat()
+chat.messages.push({role,content:text})
+saveChats()
+}
+
+return bubble
+
+}
+
+async function sendMessage(){
+
+const input=document.getElementById("userInput")
+
+const text=input.value.trim()
+
+if(!text)return
+
+input.value=""
+
+addMessage("user",text)
+
+const bubble=addMessage("assistant","")
+
+const apiKey=localStorage.getItem("apiKey")
+
+if(!apiKey){
+bubble.textContent="No API Key set."
+return
+}
+
+const chat=getChat()
+
+const systemPrompt=chat.system||localStorage.getItem("systemPrompt")||""
+
+const body={
+model:localStorage.getItem("model")||"deepseek/deepseek-r1:free",
+stream:true,
+messages:[
+...(systemPrompt?[{role:"system",content:systemPrompt}]:[]),
+...chat.messages
+]
+}
+
+const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{
+
+method:"POST",
+headers:{
+"Authorization":"Bearer "+apiKey,
+"Content-Type":"application/json"
+},
+body:JSON.stringify(body)
+
+})
+
+const reader=response.body.getReader()
+const decoder=new TextDecoder()
+
+let full=""
+
+while(true){
+
+const {value,done}=await reader.read()
+if(done)break
+
+const chunk=decoder.decode(value)
+
+const lines=chunk.split("\n")
+
+for(const line of lines){
+
+if(!line.startsWith("data:"))continue
+
+const json=line.replace("data:","").trim()
+
+if(json==="[DONE]")break
+
+try{
+
+const data=JSON.parse(json)
+
+const token=data.choices?.[0]?.delta?.content
+
+if(token){
+
+full+=token
+bubble.innerHTML=marked.parse(full)
+messagesEl.scrollTop=messagesEl.scrollHeight
+
+}
+
+}catch{}
+
+}
+
+}
+
+chat.messages.push({role:"assistant",content:full})
+
+saveChats()
+
+}
+
+document.getElementById("sendBtn").onclick=sendMessage
+
+document.getElementById("userInput").addEventListener("keydown",e=>{
+if(e.key==="Enter"&&!e.shiftKey){
+e.preventDefault()
+sendMessage()
+}
+})
+
+document.getElementById("newChat").onclick=newChat
+
+document.getElementById("deleteChat").onclick=()=>{
+
+if(!confirm("Delete chat?"))return
+
+chats=chats.filter(c=>c.id!==currentChat)
+
+currentChat=chats[0]?.id
+
+saveChats()
+renderChats()
+renderMessages()
+
+}
+
+document.getElementById("renameChat").onclick=()=>{
+
+const name=prompt("Rename chat")
+
+if(!name)return
+
+const chat=getChat()
+
+chat.title=name
+
+saveChats()
+renderChats()
+renderMessages()
+
+}
+
+document.getElementById("settingsBtn").onclick=()=>{
+document.getElementById("settingsModal").classList.remove("hidden")
+}
+
+document.getElementById("closeSettings").onclick=()=>{
+document.getElementById("settingsModal").classList.add("hidden")
+}
+
+document.getElementById("saveSettings").onclick=()=>{
+
+localStorage.setItem("apiKey",apiKeyInput.value)
+localStorage.setItem("model",modelInput.value)
+localStorage.setItem("systemPrompt",systemPromptInput.value)
+
+document.getElementById("settingsModal").classList.add("hidden")
+
+}
+
+document.getElementById("toggleDark").onclick=()=>{
+document.documentElement.classList.toggle("dark")
+localStorage.setItem("dark",document.documentElement.classList.contains("dark"))
+}
+
+if(localStorage.getItem("dark")==="true"){
+document.documentElement.classList.add("dark")
+}
+
+apiKeyInput.value=localStorage.getItem("apiKey")||""
+modelInput.value=localStorage.getItem("model")||"deepseek/deepseek-r1:free"
+systemPromptInput.value=localStorage.getItem("systemPrompt")||""
+
+document.getElementById("openSidebar").onclick=()=>{
+sidebar.classList.remove("-translate-x-full")
+}
+
+document.getElementById("closeSidebar").onclick=()=>{
+sidebar.classList.add("-translate-x-full")
+}
+
+if(chats.length===0)newChat()
+else{
+currentChat=chats[0].id
+renderChats()
+renderMessages()
+}
+
+</script>
+
+</body>
+</html>
